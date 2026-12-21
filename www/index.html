@@ -147,7 +147,7 @@ body:not(.sa) #ratelist td button,#dmlist [data-act="del"]{display:none!importan
 <div class="grid"><div class="folder"><span>📁</span>Purchase Report</div><div class="folder"><span>📁</span>Stock Report</div></div>
 </section>
 <section id="salesrep" class="hide">
-<div class="grid"><div class="folder" id="openSS" style="cursor:pointer"><span>📁</span>Sales Summary</div><div class="folder" id="openDS" style="cursor:pointer"><span>📁</span>Daily Sales Summary</div><div class="folder" id="openDW" style="cursor:pointer"><span>📁</span>Date Wise Sales</div></div>
+<div class="grid"><div class="folder" id="openSS" style="cursor:pointer"><span>📁</span>Sales Summary</div><div class="folder" id="openDS" style="cursor:pointer"><span>📁</span>Daily Sales Summary</div><div class="folder" id="openDW" style="cursor:pointer"><span>📁</span>Date Wise Sales</div><div class="folder" id="openRS" style="cursor:pointer"><span>📁</span>Retailer Sale</div></div>
 </section>
 <section id="salesview" class="hide"></section>
 <section id="closingview" class="hide"></section>
@@ -1350,8 +1350,8 @@ document.getElementById("title").onclick=function(){
  if(tapTimes.length>=3){tapTimes=[];askPw(function(){trackOpen=true;document.getElementById("openTrack").style.display=""})}
 };
 document.getElementById("openTrack").onclick=openTrackPage;
-var salesMode="ss",sFrom="",sTo="",sDate="",sDr="",sMetric="qty";
-function salesDefaults(){var t=new Date();sFrom=ymd(new Date(t.getFullYear(),t.getMonth(),1));sTo=ymd(t);sDate=ymd(t);sDr=""}
+var sCat="",salesMode="ss",sFrom="",sTo="",sDate="",sDr="",sMetric="qty";
+function salesDefaults(){var t=new Date();sFrom=ymd(new Date(t.getFullYear(),t.getMonth(),1));sTo=ymd(t);sDate=ymd(t);sDr="";sCat=""}
 function shortDate(d){var x=new Date(d+"T00:00:00");return String(x.getDate()).padStart(2,"0")+"-"+MN[x.getMonth()]}
 function salesData(from,to,dsr){
  var bp={},bd={};
@@ -1373,6 +1373,37 @@ function salesGroups(){
  return g;
 }
 function fmtS(metric,c){return metric=="amt"?(Math.round(c.amt*100)/100).toLocaleString("en-US"):fmtQ(c.st)}
+var rsShop="",rsList=[];
+function rsFmt(v){return (Math.round(v*100)/100).toLocaleString("en-US")}
+function renderRS(el,ctrl,from,to){
+ var S={};
+ bills.forEach(function(b){
+  if(b.date<from||b.date>to)return;
+  var o=S[b.shop]=S[b.shop]||{st:0,amt:0,br:{}};
+  b.items.forEach(function(it){
+   var p=products.filter(function(x){return x.n==it.n})[0];if(!p||(sCat&&(p.c||"")!=sCat))return;
+   var st=sticksOf(p,it.o,it.k),am=+it.amt||0;
+   o.st+=st;o.amt+=am;var a=o.br[it.n]=o.br[it.n]||{st:0,amt:0};a.st+=st;a.amt+=am;
+  });
+ });
+ function box(v){return '<td><div class="cbox">'+v+'</div></td>'}
+ var rows="",head="",n=0,gQ=0,gA=0;
+ if(rsShop&&S[rsShop]){
+  var o=S[rsShop];
+  products.forEach(function(p){var c=o.br[p.n];if(!c)return;n++;rows+='<tr><td class="cs" style="text-align:center">'+n+'</td><td class="cb">'+p.n+'</td>'+box(fmtQ(c.st))+box(rsFmt(c.amt))+'</tr>'});
+  rows+='<tr class="ctot cgrand"><td colspan="2" class="ct" style="font-weight:600">Total</td>'+box(fmtQ(o.st))+box(rsFmt(o.amt))+'</tr>';
+  head='<tr><th class="cs" style="text-align:left">Sr</th><th class="cb" style="text-align:left">Brands</th><th class="hw">Qty</th><th class="hw">Amount</th></tr>';
+  el.innerHTML=ctrl+'<p style="font-weight:600;margin:4px 0 8px">'+rsShop.replace(/</g,"&lt;")+'</p><div class="tbl"><table class="cmpT"><thead>'+head+'</thead><tbody>'+rows+'</tbody></table></div>';
+  return;
+ }
+ rsShop="";
+ rsList=Object.keys(S).filter(function(k){return S[k].st>0||S[k].amt>0}).sort(function(a,b){return S[b].amt-S[a].amt});
+ rsList.forEach(function(sh,i){var o=S[sh];gQ+=o.st;gA+=o.amt;rows+='<tr data-rs="'+i+'" style="cursor:pointer"><td class="cs" style="text-align:center">'+(i+1)+'</td><td class="cb">'+sh.replace(/</g,"&lt;")+'</td>'+box(fmtQ(o.st))+box(rsFmt(o.amt))+'</tr>'});
+ if(!rsList.length)rows='<tr><td colspan="4" style="text-align:center;color:var(--muted)">Is period me koi sale nahi.</td></tr>';
+ else rows+='<tr class="ctot cgrand"><td colspan="2" class="ct" style="font-weight:600">Grand Total</td>'+box(fmtQ(gQ))+box(rsFmt(gA))+'</tr>';
+ head='<tr><th class="cs" style="text-align:left">Sr</th><th class="cb" style="text-align:left">Shop Name</th><th class="hw">Total Qty</th><th class="hw">Total Amount</th></tr>';
+ el.innerHTML=ctrl+'<div class="tbl"><table class="cmpT"><thead>'+head+'</thead><tbody>'+rows+'</tbody></table></div>';
+}
 function renderSales(){
  var el=document.getElementById("salesview"),m=salesMode;
  var ss='min-width:0;margin:0;padding:0 4px;font-size:13px';
@@ -1383,12 +1414,13 @@ function renderSales(){
   var opts='<option value="">All Dr\'s</option>'+uniq("dsr").map(function(x){return '<option'+(x==sDr?' selected':'')+'>'+x+'</option>'}).join("");
   ctrl='<div style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-end"><label style="'+lab+'">Date'+dt("sDate",sDate)+'</label><label style="'+lab+'">Dr Name<select id="sDr" class="fld" style="width:100%;'+ss+'">'+opts+'</select></label></div>';
  }else{
-  ctrl='<div style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-end"><label style="'+lab+'">From'+dt("sFrom",sFrom)+'</label><label style="'+lab+'">To'+dt("sTo",sTo)+'</label>'+(m=="dw"?'<label style="'+lab+'">Show<select id="sMetric" class="fld" style="width:100%;'+ss+'"><option value="qty"'+(sMetric=="qty"?' selected':'')+'>Qty</option><option value="amt"'+(sMetric=="amt"?' selected':'')+'>Amount</option></select></label>':'')+'</div>';
+  ctrl='<div style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-end"><label style="'+lab+'">From'+dt("sFrom",sFrom)+'</label><label style="'+lab+'">To'+dt("sTo",sTo)+'</label><label style="'+lab+'">Category<select id="sCat" class="fld" style="width:100%;'+ss+'"><option value="">All Sale</option>'+pcats.map(function(c){return '<option value="'+c+'"'+(c==sCat?' selected':'')+'>'+c+' Sale</option>'}).join("")+'</select></label>'+(m=="dw"?'<label style="'+lab+'">Show<select id="sMetric" class="fld" style="width:100%;'+ss+'"><option value="qty"'+(sMetric=="qty"?' selected':'')+'>Qty</option><option value="amt"'+(sMetric=="amt"?' selected':'')+'>Amount</option></select></label>':'')+'</div>';
  }
  var from=m=="ds"?sDate:sFrom,to=m=="ds"?sDate:sTo;
  if(!from||!to||from>to){el.innerHTML=ctrl+'<p style="color:var(--muted);font-size:14px">Date select karein.</p>';return}
+ if(m=="rs"){renderRS(el,ctrl,from,to);return}
  var D=salesData(from,to,m=="ds"?sDr:"");
- var groups=salesGroups(),n=0,rows="",gQ=0,gA=0,head="";
+ var groups=salesGroups().filter(function(c){return !sCat||c==sCat}),n=0,rows="",gQ=0,gA=0,head="";
  function box(v){return '<td><div class="cbox">'+v+'</div></td>'}
  if(m=="dw"){
   var dates=[],cur=new Date(from+"T00:00:00"),end=new Date(to+"T00:00:00");
@@ -1429,7 +1461,7 @@ function renderSales(){
  if(tb&&cbEl)tb.style.setProperty("--cql",(34+cbEl.getBoundingClientRect().width)+"px");
 }
 function openSales(mode,title){
- salesMode=mode;salesDefaults();
+ salesMode=mode;salesDefaults();rsShop="";
  ["home","setup","purchrep","salesrep","otherrep","trackpage"].forEach(function(p){document.getElementById(p).classList.add("hide")});
  document.getElementById("salesview").classList.remove("hide");
  document.getElementById("title").textContent=title;
@@ -1439,6 +1471,12 @@ function openSales(mode,title){
 document.getElementById("openSS").onclick=function(){openSales("ss","Sales Summary")};
 document.getElementById("openDS").onclick=function(){openSales("ds","Daily Sales Summary")};
 document.getElementById("openDW").onclick=function(){openSales("dw","Date Wise Sales")};
+document.getElementById("openRS").onclick=function(){openSales("rs","Retailer Sale")};
+document.getElementById("salesview").addEventListener("click",function(e){
+ var tr=e.target.closest("tr[data-rs]");if(!tr||salesMode!="rs")return;
+ rsShop=rsList[+tr.dataset.rs];renderSales();
+ setBack(function(){rsShop="";renderSales();setBack(goSales)});
+});
 document.getElementById("salesview").onchange=function(e){
  var i=e.target.id;
  if(i=="sFrom")sFrom=e.target.value;
@@ -1446,6 +1484,7 @@ document.getElementById("salesview").onchange=function(e){
  if(i=="sDate")sDate=e.target.value;
  if(i=="sDr")sDr=e.target.value;
  if(i=="sMetric")sMetric=e.target.value;
+ if(i=="sCat")sCat=e.target.value;
  renderSales();
 };
 function renderClosing(){
